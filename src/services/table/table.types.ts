@@ -1,9 +1,17 @@
 // src/services/table/table.types.ts
-
+import { OrderStatus } from "../order/order.types";
 import { PageParam } from "../types";
 
 export const TABLE_STATUS = ["AVAILABLE", "OCCUPIED"] as const;
 export type TableStatus = (typeof TABLE_STATUS)[number];
+
+export interface TableOrderSummary {
+  id: string;
+  status: OrderStatus;
+  paidStatus: boolean;
+  totalAmount: number;
+  createdAt: string;
+}
 
 export interface TableDto {
   id: string;
@@ -12,7 +20,7 @@ export interface TableDto {
   status: TableStatus;
   qrToken: string;
   qrCodeUrl: string;
-  currentOrderId: string | null;
+  activeOrders: TableOrderSummary[];
   createdAt: string;
 }
 

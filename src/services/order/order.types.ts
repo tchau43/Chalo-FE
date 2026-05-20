@@ -2,6 +2,9 @@
 
 import { PageParam } from "../types";
 
+// ============================================================================
+// 1. CORE ENUMS & CONSTANTS (Trạng thái và hằng số cốt lõi)
+// ============================================================================
 export const ORDER_STATUS = [
   "PENDING",
   "CONFIRMED",
@@ -12,6 +15,9 @@ export const ORDER_STATUS = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUS)[number];
 
+// ============================================================================
+// 2. DTO - DATA TRANSFER OBJECTS 
+// ============================================================================
 export interface OrderItemDto {
   id: string;
   productId: string;
@@ -38,6 +44,9 @@ export interface OrderDto {
   updatedAt: string;
 }
 
+// ============================================================================
+// 3. PAYLOADS & PARAMS (Dữ liệu từ Client gửi lên Server qua API)
+// ============================================================================
 export interface CreateOrderPayload {
   tableToken: string;
   items: { productId: string; quantity: number; note?: string }[];
@@ -51,6 +60,39 @@ export interface OrderPageParams extends PageParam {
   paidStatus?: boolean;
 }
 
+export interface PayOrderPayload {
+  orderId: string;
+}
+
+export interface PayAllOrdersPayload {
+  tableToken: string;
+}
+
+// ============================================================================
+// 4. STATS & ANALYTICS (Dữ liệu trả về chuyên biệt cho phần Thống kê)
+// ============================================================================
+export interface RevenueDataPoint {
+  label: string;
+  revenue: number;
+  orderCount: number;
+}
+
+export interface RevenueStatsResult {
+  data: RevenueDataPoint[];
+  totalRevenue: number;
+  totalOrders: number;
+}
+
+export interface TopProductItem {
+  productId: string;
+  productName: string;
+  totalQuantity: number;
+  totalRevenue: number;
+}
+
+// ============================================================================
+// 5. UI & LOCAL STATE (Dữ liệu dùng nội bộ để render Component/State Frontend)
+// ============================================================================
 export interface CartItem {
   productId: string;
   productName: string;
@@ -58,12 +100,4 @@ export interface CartItem {
   price: number;
   quantity: number;
   note?: string;
-}
-
-export interface PayOrderPayload {
-  orderId: string;
-}
-
-export interface PayAllOrdersPayload {
-  tableToken: string;
 }

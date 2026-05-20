@@ -1,9 +1,14 @@
-// src/mocks/handlers/tables.handlers.ts
+// src/mocks/handlers/table.handlers.ts
 import { http, HttpResponse, delay } from "msw";
 import type { TableDto, TableStatus } from "@/services/table/table.types";
 
 const generateId = (prefix: string) =>
   `${prefix}_${Math.random().toString(36).substring(2, 9)}`;
+
+const makeQrUrl = (token: string) =>
+  `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(
+    `http://localhost:3000/menu/${token}`,
+  )}`;
 
 let tables: TableDto[] = [
   {
@@ -12,19 +17,44 @@ let tables: TableDto[] = [
     area: "Tầng 1",
     status: "OCCUPIED",
     qrToken: "qr-token-tbl_01",
-    qrCodeUrl: "",
-    currentOrderId: "ord_001",
+    qrCodeUrl: makeQrUrl("qr-token-tbl_01"),
     createdAt: "2025-01-01",
+    // 2 đơn: 1 đang pha chế chưa trả tiền, 1 đã xong nhưng chưa trả tiền
+    activeOrders: [
+      {
+        id: "ord_001",
+        status: "PREPARING",
+        paidStatus: false,
+        totalAmount: 85000,
+        createdAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+      },
+      {
+        id: "ord_003",
+        status: "CONFIRMED",
+        paidStatus: false,
+        totalAmount: 35000,
+        createdAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+      },
+    ],
   },
   {
     id: "tbl_02",
     name: "Bàn 02",
     area: "Tầng 1",
-    status: "AVAILABLE",
+    status: "OCCUPIED",
     qrToken: "qr-token-tbl_02",
-    qrCodeUrl: "",
-    currentOrderId: null,
+    qrCodeUrl: makeQrUrl("qr-token-tbl_02"),
     createdAt: "2025-01-01",
+    // Đơn READY chờ phục vụ
+    activeOrders: [
+      {
+        id: "ord_004",
+        status: "READY",
+        paidStatus: false,
+        totalAmount: 135000,
+        createdAt: new Date(Date.now() - 12 * 60_000).toISOString(),
+      },
+    ],
   },
   {
     id: "tbl_03",
@@ -32,9 +62,9 @@ let tables: TableDto[] = [
     area: "Tầng 1",
     status: "AVAILABLE",
     qrToken: "qr-token-tbl_03",
-    qrCodeUrl: "",
-    currentOrderId: null,
+    qrCodeUrl: makeQrUrl("qr-token-tbl_03"),
     createdAt: "2025-01-01",
+    activeOrders: [],
   },
   {
     id: "tbl_04",
@@ -42,9 +72,9 @@ let tables: TableDto[] = [
     area: "Sân vườn",
     status: "AVAILABLE",
     qrToken: "qr-token-tbl_04",
-    qrCodeUrl: "",
-    currentOrderId: null,
+    qrCodeUrl: makeQrUrl("qr-token-tbl_04"),
     createdAt: "2025-01-01",
+    activeOrders: [],
   },
   {
     id: "tbl_05",
@@ -52,16 +82,30 @@ let tables: TableDto[] = [
     area: "Tầng 2",
     status: "AVAILABLE",
     qrToken: "qr-token-tbl_05",
-    qrCodeUrl: "",
-    currentOrderId: null,
+    qrCodeUrl: makeQrUrl("qr-token-tbl_05"),
     createdAt: "2025-01-01",
+    activeOrders: [],
+  },
+  {
+    id: "tbl_08",
+    name: "Bàn 08",
+    area: "Tầng 1",
+    status: "OCCUPIED",
+    qrToken: "qr-token-tbl_08",
+    qrCodeUrl: makeQrUrl("qr-token-tbl_08"),
+    createdAt: "2025-01-01",
+    // Đơn PENDING mới nhất
+    activeOrders: [
+      {
+        id: "ord_002",
+        status: "PENDING",
+        paidStatus: false,
+        totalAmount: 90000,
+        createdAt: new Date(Date.now() - 1 * 60_000).toISOString(),
+      },
+    ],
   },
 ];
-
-const makeQrUrl = (token: string) =>
-  `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(`http://localhost:3000/menu/${token}`)}`;
-
-tables = tables.map((t) => ({ ...t, qrCodeUrl: makeQrUrl(t.qrToken) }));
 
 const ok = (data: unknown) =>
   HttpResponse.json({ code: 200, message: "success", data });
@@ -75,7 +119,7 @@ export const tableHandlers = [
     const pageNo = Number(url.searchParams.get("pageNo") ?? 1);
     const pageSize = Number(url.searchParams.get("pageSize") ?? 10);
     const area = url.searchParams.get("area");
-    const status = url.searchParams.get("status");
+    const status = url.searchParams.get("status") as TableStatus | null;
 
     let filtered = [...tables];
     if (area) filtered = filtered.filter((t) => t.area === area);
@@ -95,7 +139,7 @@ export const tableHandlers = [
 
   http.get("*/api/table/areas", async () => {
     await delay(150);
-    const areas = [...new Set(tables.map((t) => t.area))];
+    const areas = [...new Set(tables.map((t) => t.area).filter(Boolean))];
     return ok(areas.map((a) => ({ id: a, name: a })));
   }),
 
@@ -123,8 +167,8 @@ export const tableHandlers = [
       status: "AVAILABLE",
       qrToken: token,
       qrCodeUrl: makeQrUrl(token),
-      currentOrderId: null,
       createdAt: new Date().toISOString().split("T")[0],
+      activeOrders: [], // Bàn mới không có đơn nào
     };
     tables.unshift(newTable);
     return ok(newTable);
@@ -137,10 +181,8 @@ export const tableHandlers = [
     if (idx === -1) return notFound();
     tables[idx] = {
       ...tables[idx],
-      ...body,
-      id: tables[idx].id,
-      qrToken: tables[idx].qrToken,
-      qrCodeUrl: tables[idx].qrCodeUrl,
+      name: body.name as string,
+      area: body.area as string | undefined,
     };
     return ok(tables[idx]);
   }),
