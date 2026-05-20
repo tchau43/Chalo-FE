@@ -38,7 +38,7 @@ export const Modal = ({
       />
       {/* panel */}
       <div
-        className={`relative w-full ${sizeClass[size]} rounded-2xl bg-white dark:border-gray-900 shadow-2xl`}
+        className={`relative w-full ${sizeClass[size]} rounded-2xl bg-white dark:bg-gray-900 shadow-2xl`}
       >
         {/* header */}
         <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-800 px-6 py-4">

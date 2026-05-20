@@ -31,6 +31,7 @@ const skipDirs = new Set([
   "dist",
   "build",
   "coverage",
+  "mocks",
 ]);
 
 // Bổ sung các file môi trường (.env) để tránh lộ Secret Keys
@@ -50,11 +51,25 @@ const skipFiles = new Set([
 ]);
 
 const skipExt = new Set([
-  ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg",
-  ".woff", ".woff2", ".ttf", ".eot",
-  ".mp3", ".mp4", ".mov",
-  ".zip", ".gz", ".tar",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".ico",
+  ".svg",
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".eot",
+  ".mp3",
+  ".mp4",
+  ".mov",
+  ".zip",
+  ".gz",
+  ".tar",
   ".pdf",
+  ".md",
 ]);
 
 // Sử dụng Object Map để lấy định dạng ngôn ngữ sạch sẽ hơn
@@ -68,7 +83,7 @@ const extToLang = {
   ".css": "css",
   ".scss": "scss",
   ".json": "json",
-  ".md": "md",
+  // ".md": "md",
   ".html": "html",
   ".yml": "yaml",
   ".yaml": "yaml",

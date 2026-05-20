@@ -11,7 +11,8 @@
     "dump:project": "node scripts/dump-project-code.mjs",
     "dump:tree": "node scripts/dump-tree.mjs",
     "dump:git": "node scripts/dump-git-changes.mjs",
-    "dump:git:staged": "node scripts/dump-git-changes.mjs --staged"
+    "dump:git:staged": "node scripts/dump-git-changes.mjs --staged",
+    "dump:md": "node scripts/generate-ai-context.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

@@ -1,5 +1,4 @@
 // src/services/order/order.api.ts
-
 import { request } from "@/lib/api-client";
 import {
   CreateOrderPayload,
@@ -8,9 +7,11 @@ import {
   OrderStatus,
   PayAllOrdersPayload,
   PayOrderPayload,
+  RevenueStatsResult,
+  TopProductItem,
 } from "./order.types";
 import { API } from "@/constants";
-import { PageResult } from "../types";
+import { PageResult, Period } from "../types";
 
 export const getOrderPage = (
   params: OrderPageParams,
@@ -22,6 +23,9 @@ export const getOrderById = (id: string): Promise<OrderDto> =>
 export const getOrdersByTableToken = (
   tableToken: string,
 ): Promise<OrderDto[]> => request.get(`${API.ORDER.BY_TOKEN}/${tableToken}`);
+
+export const getActiveOrders = (): Promise<OrderDto[]> =>
+  request.get(`${API.ORDER.ACTIVE}`);
 
 export const getEstimatedWait = (
   orderId?: string,
@@ -47,3 +51,12 @@ export const payOrder = (data: PayOrderPayload): Promise<OrderDto> =>
 
 export const payAllOrders = (data: PayAllOrdersPayload): Promise<OrderDto[]> =>
   request.post(API.ORDER.PAY_ALL, data);
+
+export const getRevenueStats = (
+  period: Period,
+): Promise<RevenueStatsResult> => {
+  return request.get(API.ORDER.STATS_REVENUE, { params: { period } });
+};
+
+export const getTopProducts = (limit = 5): Promise<TopProductItem[]> =>
+  request.get(API.ORDER.STATS_TOP_PRODUCTS, { params: { limit } });

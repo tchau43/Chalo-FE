@@ -4,7 +4,6 @@ import { SpinnerIcon } from "@/components/shared/icons/SpinnerIcon";
 import {
   useGetOrderByToken,
   usePayOrder,
-  useRequestPayment,
 } from "@/services/order/order.queries";
 import { OrderStatus } from "@/services/order/order.types";
 import { useParams, useRouter } from "next/navigation";
@@ -31,7 +30,6 @@ export default function OrderTrackingPage() {
   const order = orders?.find((o) => o.id === orderId);
 
   const payOrderMutation = usePayOrder(tableToken);
-  const requestPaymentMutation = useRequestPayment();
 
   if (isLoading)
     return (
@@ -155,7 +153,7 @@ export default function OrderTrackingPage() {
             order.estimateWaitMinutes > 0 &&
             !isServed &&
             !isCancelled && (
-              <div className="rounded-2xl bg-gradient-to-r from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/30 border border-orange-100 dark:border-orange-900/30 p-4 flex items-center gap-3 shadow-sm">
+              <div className="rounded-2xl bg-linear-to-r from-orange-50 to-amber-50 dark:from-orange-950/30 dark:to-amber-950/30 border border-orange-100 dark:border-orange-900/30 p-4 flex items-center gap-3 shadow-sm">
                 <div className="size-10 rounded-full bg-white dark:bg-orange-900/50 flex items-center justify-center text-lg shadow-sm shrink-0">
                   ⏱️
                 </div>
@@ -298,25 +296,6 @@ export default function OrderTrackingPage() {
 
         {/* Cụm Action Bottom (Sticky Dock) */}
         <div className="fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-gray-900/90 backdrop-blur-lg border-t border-gray-100 dark:border-gray-800 px-4 py-4 z-30 shadow-[0_-8px_30px_-15px_rgba(0,0,0,0.1)] space-y-3">
-          {/* Nút gọi thu ngân (Chỉ hiện chữ nhỏ gọn) */}
-          {!isPaid && !isCancelled && (
-            <div className="flex justify-center pb-1">
-              <button
-                onClick={() => requestPaymentMutation.mutate(order.id)}
-                disabled={requestPaymentMutation.isPending}
-                className="text-sm font-medium text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors flex items-center gap-2 disabled:opacity-50"
-              >
-                {requestPaymentMutation.isPending ? (
-                  <>
-                    <SpinnerIcon className="size-4 animate-spin" /> Đang gọi...
-                  </>
-                ) : (
-                  "🙋‍♂️ Gọi thu ngân hỗ trợ"
-                )}
-              </button>
-            </div>
-          )}
-
           {/* Nút Thanh toán (Nổi bật nhất) */}
           {canPay && (
             <button
