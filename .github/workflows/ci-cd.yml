@@ -1,0 +1,293 @@
+# .github/workflows/ci-cd.yml
+# -----------------------------------------------------------
+# Pipeline CI/CD hoàn chỉnh cho NestJS backend
+# Trigger: push lên main/develop, hoặc pull_request vào main
+# -----------------------------------------------------------
+
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+    # NOTE: chỉ trigger khi push vào 2 nhánh này
+    # Tránh trigger khi push feature branch (để tiết kiệm runner minutes)
+  pull_request:
+    branches: [main]
+    # NOTE: PR vào main sẽ chạy CI nhưng KHÔNG chạy CD
+    # CD chỉ chạy khi merge thành công vào main
+
+# NOTE: env ở level global — dùng được ở mọi job
+env:
+  NODE_VERSION: '20'
+  DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/my-nestjs-app
+  # secrets.* được set trong GitHub → Settings → Secrets and variables → Actions
+
+jobs:
+  # ═══════════════════════════════════════
+  # JOB 1: CI — Lint & Test
+  # Chạy song song với job build để tiết kiệm thời gian
+  # ═══════════════════════════════════════
+  test:
+    name: Lint & Test
+    runs-on: ubuntu-latest
+    # NOTE: runs-on chỉ định loại runner. ubuntu-latest là phổ biến nhất.
+    # Có thể dùng: windows-latest, macos-latest, hoặc self-hosted
+
+    services:
+      # NOTE: services là Docker containers chạy song song với job
+      # Dùng cho database, Redis, etc. cần thiết khi chạy integration test
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: testdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+          # NOTE: health check đảm bảo postgres sẵn sàng trước khi test chạy
+          # Không có health check → test có thể fail vì postgres chưa ready
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+
+    steps:
+      # STEP 1: Checkout code
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        # NOTE: actions/checkout@v4 clone repo vào runner
+        # Luôn dùng version cụ thể (v4), tránh dùng @main hoặc @latest
+        # để tránh breaking change bất ngờ
+
+      # STEP 2: Setup Node.js với cache
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          # NOTE: cache: 'npm' tự động cache node_modules dựa trên package-lock.json
+          # Lần sau nếu dependencies không đổi → skip download → tiết kiệm ~1-2 phút
+
+      # STEP 3: Install dependencies
+      - name: Install dependencies
+        run: npm ci
+        # NOTE: npm ci (clean install) thay vì npm install
+        # npm ci: đọc CHÍNH XÁC từ package-lock.json, delete node_modules trước
+        # npm install: có thể update version minor/patch → không deterministic
+        # CI/CD luôn dùng npm ci để đảm bảo reproducible build
+
+      # STEP 4: Lint
+      - name: Run ESLint
+        run: npm run lint
+        # NOTE: Lint fail sẽ làm toàn bộ job fail → block merge PR
+        # Team nên thống nhất lint rules và không bỏ qua lint errors
+
+      # STEP 5: Unit Tests với coverage
+      - name: Run unit tests
+        run: npm run test:cov
+        # NOTE: test:cov chạy test và generate coverage report
+        # Coverage thấp không tự động fail (trừ khi config threshold trong jest.config.ts)
+
+      # STEP 6: Upload coverage lên Codecov (optional nhưng best practice)
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage/lcov.info
+        # NOTE: Codecov hiển thị coverage trend, comment vào PR
+        # Giúp reviewer thấy ngay test coverage của code mới
+
+      # STEP 7: Integration tests
+      - name: Run integration tests
+        run: npm run test:e2e
+        env:
+          # NOTE: env ở level step override env ở level global
+          DATABASE_URL: postgresql://test:test@localhost:5432/testdb
+          REDIS_URL: redis://localhost:6379
+          JWT_SECRET: test-secret-key-for-ci
+          NODE_ENV: test
+        # NOTE: biến môi trường cho integration test được inject ở đây
+        # KHÔNG đặt sensitive values ở đây — dùng secrets.* thay vào
+
+  # ═══════════════════════════════════════
+  # JOB 2: Build Docker Image
+  # Chạy song song với job test
+  # ═══════════════════════════════════════
+  build:
+    name: Build Docker Image
+    runs-on: ubuntu-latest
+    # NOTE: job này KHÔNG needs test
+    # Chạy song song để tiết kiệm tổng thời gian pipeline
+    # Nếu muốn build chỉ khi test pass → thêm: needs: [test]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Setup Docker Buildx — hỗ trợ multi-platform build và cache
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+        # NOTE: Buildx cho phép build image cho nhiều platform (amd64, arm64)
+        # Quan trọng nếu deploy lên Mac M1/M2 hoặc ARM servers
+
+      # Login vào Docker Hub
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          # NOTE: Dùng Access Token, KHÔNG dùng password tài khoản
+          # Tạo token tại: Docker Hub → Account Settings → Security
+
+      # Tạo metadata (tags, labels) cho image
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.DOCKER_IMAGE }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+          # NOTE: Tagging strategy quan trọng:
+          # sha-abc1234: unique tag cho mỗi commit → dễ rollback
+          # branch name: dễ identify image từ nhánh nào
+          # latest: chỉ tag latest cho main branch
+          # semver: tag theo version nếu push git tag (v1.2.3)
+
+      # Build và push image
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          # NOTE: push: false khi là PR → chỉ build để verify Dockerfile hợp lệ
+          # push: true khi push vào branch → thực sự push lên registry
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # NOTE: cache-from/to dùng GitHub Actions Cache
+          # Giúp tái sử dụng Docker layer cache giữa các run
+          # Tiết kiệm 2-5 phút build time
+
+  # ═══════════════════════════════════════
+  # JOB 3: CD — Deploy lên Staging
+  # Chỉ chạy khi cả test và build đều pass
+  # ═══════════════════════════════════════
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [test, build]
+    # NOTE: needs: [] định nghĩa dependency giữa jobs
+    # Job này chỉ bắt đầu khi CẢ HAI test và build đều success
+    if: github.ref == 'refs/heads/develop'
+    # NOTE: if condition — chỉ deploy staging từ nhánh develop
+    # Tránh deploy staging từ main (main → production)
+
+    environment: staging
+    # NOTE: environment tạo deployment environment trong GitHub
+    # Có thể set required reviewers, protection rules
+    # Và environment-specific secrets
+
+    steps:
+      - name: Deploy to Staging Server
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          # NOTE: SSH key được generate riêng cho CI/CD, KHÔNG dùng key cá nhân
+          # Trên server: thêm public key vào ~/.ssh/authorized_keys
+          script: |
+            # Pull image mới nhất
+            docker pull ${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}
+
+            # Stop container cũ, start container mới
+            docker stop my-app-staging || true
+            docker rm my-app-staging || true
+            docker run -d \
+              --name my-app-staging \
+              --restart unless-stopped \
+              -p 3001:3000 \
+              --env-file /opt/staging/.env \
+              ${{ env.DOCKER_IMAGE }}:${{ github.ref_name }}
+
+            # Health check sau deploy
+            sleep 10
+            curl -f http://localhost:3001/health || exit 1
+            # NOTE: curl -f fail với exit code != 0 nếu HTTP response là error
+            # Đảm bảo app thực sự healthy sau deploy
+
+  # ═══════════════════════════════════════
+  # JOB 4: CD — Deploy lên Production
+  # Chỉ chạy từ main branch, có manual approval
+  # ═══════════════════════════════════════
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [test, build]
+    if: github.ref == 'refs/heads/main'
+
+    environment: production
+    # NOTE: environment: production với required reviewers
+    # → Pipeline sẽ DỪNG và chờ ai đó approve trên GitHub UI
+    # Đây là "Continuous DELIVERY" — không phải fully automated deployment
+    # Nếu muốn fully automated (Continuous DEPLOYMENT) → xóa required reviewers
+
+    steps:
+      - name: Deploy to Production Server
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          script: |
+            # Blue-Green deployment đơn giản
+            # NOTE: Blue-Green là strategy deploy không có downtime
+            # Container "blue" đang chạy, deploy "green" mới
+            # Switch traffic khi green healthy, xóa blue sau
+
+            IMAGE=${{ env.DOCKER_IMAGE }}:sha-$(echo ${{ github.sha }} | head -c7)
+            docker pull $IMAGE
+
+            # Determine current active (blue or green)
+            CURRENT=$(docker ps --filter "name=my-app-blue" --format "{{.Names}}")
+
+            if [ -n "$CURRENT" ]; then
+              # Blue đang chạy → deploy Green
+              docker run -d --name my-app-green -p 3002:3000 --env-file /opt/prod/.env $IMAGE
+              sleep 15
+              curl -f http://localhost:3002/health || (docker rm -f my-app-green && exit 1)
+              # Nginx switch traffic sang port 3002
+              nginx -s reload
+              docker stop my-app-blue && docker rm my-app-blue
+            else
+              # Green đang chạy → deploy Blue
+              docker run -d --name my-app-blue -p 3001:3000 --env-file /opt/prod/.env $IMAGE
+              sleep 15
+              curl -f http://localhost:3001/health || (docker rm -f my-app-blue && exit 1)
+              nginx -s reload
+              docker stop my-app-green && docker rm my-app-green
+            fi
+
+      # Notify Slack sau deploy thành công
+      - name: Notify Slack
+        if: always()
+        # NOTE: if: always() chạy step này dù deploy success hay fail
+        uses: slackapi/slack-github-action@v1
+        with:
+          payload: |
+            {
+              "text": "${{ job.status == 'success' && '✅' || '❌' }} Production deploy: ${{ github.ref_name }} by ${{ github.actor }}"
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
