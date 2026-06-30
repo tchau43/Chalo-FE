@@ -1,6 +1,12 @@
 // src/services/order/order.api.ts
 import { request } from "@/lib/api-client";
 import {
+  CheckoutCompletePayload,
+  CheckoutCompleteResult,
+  CheckoutPreviewPayload,
+  CheckoutPreviewResult,
+  CheckoutStartPayload,
+  CheckoutStartResult,
   CreateOrderPayload,
   OrderDto,
   OrderPageParams,
@@ -12,6 +18,7 @@ import {
 } from "./order.types";
 import { API } from "@/constants";
 import { PageResult, Period } from "../types";
+
 
 export const getOrderPage = (
   params: OrderPageParams,
@@ -60,3 +67,16 @@ export const getRevenueStats = (
 
 export const getTopProducts = (limit = 5): Promise<TopProductItem[]> =>
   request.get(API.ORDER.STATS_TOP_PRODUCTS, { params: { limit } });
+
+export const checkoutPreview = (
+  data: CheckoutPreviewPayload,
+): Promise<CheckoutPreviewResult> => request.post(API.ORDER.CHECKOUT_PREVIEW, data)
+
+export const checkoutStart = (
+  data: CheckoutStartPayload,
+): Promise<CheckoutStartResult> => request.post(API.ORDER.CHECKOUT_START, data)
+
+export const checkoutComplete = (
+  data: CheckoutCompletePayload,
+): Promise<CheckoutCompleteResult> =>
+  request.post(API.ORDER.CHECKOUT_COMPLETE, data)

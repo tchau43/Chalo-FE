@@ -101,3 +101,39 @@ export interface CartItem {
   quantity: number;
   note?: string;
 }
+
+export interface CheckoutPreviewPayload {
+  tableToken: string;
+  orderIds?: string[];
+}
+
+export type CheckoutStartPayload = CheckoutPreviewPayload;
+
+export interface CheckoutCompletePayload {
+  tableToken: string;
+  clientSecret: string;
+}
+
+export interface CheckoutPreviewResult {
+  tableId: string;
+  tableName: string;
+  tableToken: string;
+  orderIds: string[];
+  totalAmount: number;
+  orders: OrderDto[];
+}
+
+export interface CheckoutStartResult extends CheckoutPreviewResult {
+  sessionId: string;
+  clientSecret: string;
+  expiresAt: string;
+}
+
+export interface CheckoutCompleteResult {
+  sessionId: string;
+  tableToken: string;
+  orderIds: string[];
+  totalAmount: number;
+  status: string;
+  orders: OrderDto[];
+}

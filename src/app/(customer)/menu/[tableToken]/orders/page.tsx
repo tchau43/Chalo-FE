@@ -201,7 +201,7 @@ export default function OrdersPage() {
         <div className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-900 border-t border-gray-100 dark:border-gray-800 px-4 py-4 z-30 space-y-2.5">
           {unpaidOrders.length > 0 && (
             <button
-              onClick={() => setShowPayAllConfirm(true)}
+              onClick={() => router.push(`/menu/${tableToken}/checkout`)}
               className="w-full rounded-2xl bg-green-500 py-3.5 text-base font-semibold text-white hover:bg-green-600 active:scale-[0.98] transition-all shadow-sm"
             >
               💳 Thanh toán tất cả — {unpaidTotal.toLocaleString("vi-VN")}đ

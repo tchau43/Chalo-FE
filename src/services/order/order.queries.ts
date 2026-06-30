@@ -3,6 +3,9 @@
 import { QUERY_KEYS } from "@/constants";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  checkoutComplete,
+  checkoutPreview,
+  checkoutStart,
   createOrder,
   getActiveOrders,
   getEstimatedWait,
@@ -16,6 +19,9 @@ import {
   updateOrderStatus,
 } from "./order.api";
 import {
+  CheckoutCompletePayload,
+  CheckoutPreviewPayload,
+  CheckoutStartPayload,
   CreateOrderPayload,
   OrderPageParams,
   OrderStatus,
@@ -166,3 +172,42 @@ export const usePayAllOrders = (tableToken: string) => {
     onError: (e: Error) => toast.error(e.message),
   });
 };
+
+export const useCheckoutPreview = (
+  payload: CheckoutPreviewPayload,
+  enabled = true,
+) => {
+  return useQuery({
+    queryKey: [
+      "checkout",
+      "preview",
+      payload.tableToken,
+      payload.orderIds?.join(",") ?? "all",
+    ],
+    queryFn: () => checkoutPreview(payload),
+    enabled: enabled && Boolean(payload.tableToken),
+    staleTime: 15_000,
+  });
+}
+
+export const useCheckoutStart = () => {
+  return useMutation({
+    mutationFn: (data: CheckoutStartPayload) => checkoutStart(data),
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export const useCheckoutComplete = (tableToken: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: CheckoutCompletePayload) => checkoutComplete(data),
+    onSuccess: () => {
+      qc.invalidateQueries({
+        queryKey: QUERY_KEYS.ORDERS.BY_TABLE_TOKEN(tableToken),
+      });
+      qc.invalidateQueries({ queryKey: QUERY_KEYS.ORDERS.ACTIVE });
+      toast.success("Thanh toán hoàn tất!");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
